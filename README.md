@@ -62,10 +62,9 @@ Deploy:
 2. Make sure the Supabase tables exist (run `supabase/schema.sql` in the
    Supabase SQL Editor) and that the project is not paused.
 3. The public Supabase URL + publishable (anon) key live in
-   `web/config.js` — that key is designed to be public and is protected by
-   Row Level Security. Never commit the secret/service-role key there.
-   The same values are also set as Vercel project environment variables
-   (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) for reference.
+   `web/config.js`, so no Vercel environment variables are required. That
+   key is designed to be public and is protected by Row Level Security.
+   Never commit the secret/service-role key there.
 
 The original Streamlit app (`app.py` + `src/`) is unchanged and remains
 the way to run the full dlib/resemblyzer face + voice pipelines locally
