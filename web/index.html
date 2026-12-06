@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SnapClass - Making Attendance faster using AI</title>
+<meta name="description" content="SnapClass is a smart classroom attendance app that uses facial recognition and voice recognition to automatically mark student attendance." />
+<link rel="icon" href="https://i.ibb.co/YTYGn5qV/logo.png" />
+<link rel="stylesheet" href="styles.css" />
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+<body>
+<div class="bg-orbs" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>
+<div id="scroll-progress" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="brand" href="#" data-nav="home">
+    <img src="https://i.ibb.co/YTYGn5qV/logo.png" alt="SnapClass logo" onerror="this.style.display='none'" />
+    <span>Snap<b>Class</b></span>
+  </a>
+  <div class="topbar-right">
+    <span id="db-badge" class="db-badge" title="Database connection status">connecting…</span>
+    <span id="user-chip" class="user-chip" hidden></span>
+    <button id="logout-btn" class="btn btn-ghost btn-sm" hidden>Logout</button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ============ HOME ============ -->
+  <section class="view" id="view-home">
+    <div class="portal-grid">
+      <article class="portal-card portal-cyan snap-reveal">
+        <img class="portal-mascot" src="https://i.ibb.co/844D9Lrt/mascot-student.png" alt="Student mascot" onerror="this.style.display='none'" />
+        <h3>I'm a Student</h3>
+        <p class="portal-desc">Get recognized — no roll calls, no waiting.</p>
+        <ul>
+          <li>Join any class with a simple code</li>
+          <li>One-time face &amp; voice enrollment</li>
+          <li>Track your attendance history</li>
+        </ul>
+        <button class="btn btn-primary btn-block" data-nav="student">Student Portal →</button>
+      </article>
+      <article class="portal-card portal-pink snap-reveal snap-reveal-1">
+        <img class="portal-mascot" src="https://i.ibb.co/CsmQQV6X/mascot-prof.png" alt="Teacher mascot" onerror="this.style.display='none'" />
+        <h3>I'm a Teacher</h3>
+        <p class="portal-desc">Run your classroom on autopilot.</p>
+        <ul>
+          <li>Create subjects &amp; share QR codes</li>
+          <li>Snap classroom photos — AI marks everyone</li>
+          <li>Instant records for every session</li>
+        </ul>
+        <button class="btn btn-primary btn-block" data-nav="teacher">Teacher Portal →</button>
+      </article>
+    </div>
+
+    <div class="features-grid">
+      <div class="feature-card"><div class="feature-ico">🧠</div><div><b>Face Recognition</b><small>dlib-powered, 128-D embeddings</small></div></div>
+      <div class="feature-card"><div class="feature-ico">🎙️</div><div><b>Voice ID</b><small>Speaker verification per student</small></div></div>
+      <div class="feature-card"><div class="feature-ico">⚡</div><div><b>Seconds, not minutes</b><small>A whole class in one snapshot</small></div></div>
+      <div class="feature-card"><div class="feature-ico">🔐</div><div><b>Privacy-first</b><small>Embeddings only — no raw photos</small></div></div>
+    </div>
+
+    <div class="steps-title">How it works</div>
+    <div class="steps-grid">
+      <div class="step-card"><div class="step-num">1</div><b>Enroll once</b><p>Students register their face or voice in seconds.</p></div>
+      <div class="step-card"><div class="step-num">2</div><b>Snap or record</b><p>Teachers capture one classroom photo or a short clip.</p></div>
+      <div class="step-card"><div class="step-num">3</div><b>Attendance done</b><p>SnapClass matches every student and logs it instantly.</p></div>
+    </div>
+
+    <div class="note-card">
+      <b>☁️ Now running on Vercel + Supabase</b>
+      <p>This web edition keeps your original Streamlit app (<code>app.py</code>) untouched in the repo and
+      brings the same portals to the browser: teacher accounts, subjects, QR join codes, face-ID student
+      login and attendance records — all backed by the same Supabase tables.</p>
+    </div>
+  </section>
+
+  <!-- ============ TEACHER LOGIN ============ -->
+  <section class="view" id="view-teacher-login" hidden>
+    <div class="auth-wrap">
+      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
+      <div class="auth-card">
+        <h2>🔐 Teacher Sign In</h2>
+        <p class="muted">Log in with your password to open your dashboard.</p>
+        <form id="teacher-login-form">
+          <label>Username<input id="tl-username" placeholder="ananyaroy" required autocomplete="username" /></label>
+          <label>Password<input id="tl-password" type="password" placeholder="Enter password" required autocomplete="current-password" /></label>
+          <p class="form-error" id="tl-error" hidden></p>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="tl-submit">Login</button>
+            <button type="button" class="btn btn-outline" id="tl-to-register">Register Instead</button>
+          </div>
+        </form>
+        <p class="hint">Demo teacher (works in local demo mode too): <code>demo</code> / <code>demo1234</code></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TEACHER REGISTER ============ -->
+  <section class="view" id="view-teacher-register" hidden>
+    <div class="auth-wrap">
+      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
+      <div class="auth-card">
+        <h2>✨ Create Teacher Profile</h2>
+        <p class="muted">Register once — your subjects will live here.</p>
+        <form id="teacher-register-form">
+          <label>Username<input id="tr-username" placeholder="ananyaroy" required autocomplete="username" /></label>
+          <label>Name<input id="tr-name" placeholder="Ananya Roy" required autocomplete="name" /></label>
+          <label>Password<input id="tr-password" type="password" placeholder="Enter password" required autocomplete="new-password" /></label>
+          <label>Confirm your password<input id="tr-confirm" type="password" placeholder="Enter password" required autocomplete="new-password" /></label>
+          <p class="form-error" id="tr-error" hidden></p>
+          <p class="form-success" id="tr-success" hidden></p>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary" id="tr-submit">Register now</button>
+            <button type="button" class="btn btn-outline" id="tr-to-login">Login Instead</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TEACHER DASHBOARD ============ -->
+  <section class="view" id="view-teacher-dashboard" hidden>
+    <div class="dash-head">
+      <div>
+        <h2 id="teacher-welcome">Welcome</h2>
+        <p class="muted">Teacher dashboard</p>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="take" role="tab">🎯 Take Attendance</button>
+      <button class="tab" data-tab="manage" role="tab">📚 Manage Subjects</button>
+      <button class="tab" data-tab="records" role="tab">🗂️ Attendance Records</button>
+    </div>
+
+    <div class="tab-panel" id="panel-take">
+      <div class="section-head"><h3>🎯 Take AI Attendance</h3><p>Pick a subject, mark who is present — face scan assists automatically when a camera photo is taken.</p></div>
+      <div class="row">
+        <label class="grow">Select Subject
+          <select id="att-subject-select"></select>
+        </label>
+        <button class="btn btn-outline" id="att-scan-btn">📸 Scan classroom photo</button>
+        <input type="file" id="att-photo-input" accept="image/*" capture="environment" hidden />
+      </div>
+      <p class="hint" id="att-scan-status"></p>
+      <div id="att-roster" class="roster"></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="att-save-btn">Confirm &amp; Save Attendance</button>
+        <button class="btn btn-ghost" id="att-all-present">Mark all present</button>
+      </div>
+      <p class="form-success" id="att-success" hidden></p>
+      <p class="form-error" id="att-error" hidden></p>
+    </div>
+
+    <div class="tab-panel" id="panel-manage" hidden>
+      <div class="section-head row-between">
+        <div><h3>📚 Manage Subjects</h3><p>Create subjects and share join codes with your class.</p></div>
+        <button class="btn btn-primary" id="open-create-subject">Create New Subject</button>
+      </div>
+      <div id="subjects-grid" class="subjects-grid"></div>
+    </div>
+
+    <div class="tab-panel" id="panel-records" hidden>
+      <div class="section-head"><h3>🗂️ Attendance Records</h3><p>Every session you've run, grouped automatically.</p></div>
+      <div id="records-wrap"></div>
+    </div>
+  </section>
+
+  <!-- ============ STUDENT LOGIN ============ -->
+  <section class="view" id="view-student-login" hidden>
+    <div class="auth-wrap wide">
+      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
+      <div class="auth-card">
+        <h2>👤 Login with FaceID</h2>
+        <p class="muted">Position your face in the center of the frame — no password needed.</p>
+
+        <div class="camera-box">
+          <video id="student-video" autoplay playsinline muted hidden></video>
+          <canvas id="student-canvas" hidden></canvas>
+          <img id="student-photo-preview" alt="Captured face" hidden />
+          <div id="student-camera-placeholder" class="camera-placeholder">📷 Camera is off</div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline" id="student-cam-btn">Start camera</button>
+          <button type="button" class="btn btn-primary" id="student-snap-btn" disabled>Capture &amp; match my face</button>
+        </div>
+        <input type="file" id="student-file-input" accept="image/*" capture="user" hidden />
+        <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" id="student-upload-btn">…or upload a photo instead</button></div>
+        <p class="hint" id="student-face-status"></p>
+        <p class="form-error" id="student-login-error" hidden></p>
+
+        <hr class="divider" />
+        <h3>🪪 New student? Create your profile</h3>
+        <form id="student-register-form">
+          <label>Enter your name<input id="sr-name" placeholder="E.g. Hamza Rizvi" required /></label>
+          <p class="hint">Capture a face photo above first (or upload one) — SnapClass stores a 128-D embedding, never the raw photo on the server.</p>
+          <button type="submit" class="btn btn-primary btn-block" id="sr-submit">Create Account</button>
+        </form>
+
+        <hr class="divider" />
+        <h3>Already registered? Pick your profile</h3>
+        <p class="hint">Fallback for devices without a camera — same account, no password in the original app either.</p>
+        <div id="student-picker" class="picker"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ STUDENT DASHBOARD ============ -->
+  <section class="view" id="view-student-dashboard" hidden>
+    <div class="dash-head">
+      <div><h2 id="student-welcome">Welcome</h2><p class="muted">Student dashboard</p></div>
+    </div>
+    <div class="section-head row-between">
+      <div><h3>🎒 Your Enrolled Subjects</h3><p>Live attendance across all your classes.</p></div>
+      <button class="btn btn-primary" id="open-enroll">Enroll in Subject</button>
+    </div>
+    <div id="student-subjects-grid" class="subjects-grid"></div>
+    <div class="section-head" style="margin-top:28px"><h3>🧾 Attendance History</h3></div>
+    <div id="student-history"></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Snap<b>Class</b> — Making Attendance faster using AI · Face + Voice recognition attendance · Web edition on Vercel</p>
+</footer>
+
+<!-- Create subject modal -->
+<dialog id="modal-create-subject" class="modal">
+  <form method="dialog" id="create-subject-form">
+    <h3>Create New Subject</h3>
+    <p class="muted">Enter the details of new subject</p>
+    <label>Subject Code<input id="cs-code" placeholder="CS101" required /></label>
+    <label>Subject Name<input id="cs-name" placeholder="Introduction to Computer Science" required /></label>
+    <label>Section<input id="cs-section" placeholder="A" required /></label>
+    <p class="form-error" id="cs-error" hidden></p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create Subject Now</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Share subject modal -->
+<dialog id="modal-share" class="modal">
+  <h3>Share Class Link</h3>
+  <p class="muted">Scan to Join</p>
+  <div class="share-grid">
+    <div>
+      <h4>Copy Link</h4>
+      <code id="share-link" class="copy-box"></code>
+      <h4>Subject Code</h4>
+      <code id="share-code" class="copy-box"></code>
+      <p class="hint">Copy this link to share on Whatsapp or Email</p>
+      <button class="btn btn-outline btn-sm" id="share-copy-btn">Copy join link</button>
+    </div>
+    <div class="qr-box">
+      <img id="share-qr" alt="QR code for class joining" />
+      <p class="hint">QRCODE for class joining</p>
+    </div>
+  </div>
+  <div class="btn-row end"><button class="btn btn-primary" data-close>Done</button></div>
+</dialog>
+
+<!-- Enroll modal -->
+<dialog id="modal-enroll" class="modal">
+  <form method="dialog" id="enroll-form">
+    <h3>Enroll in Subject</h3>
+    <p class="muted">Enter the subject code provided by your teacher to enroll</p>
+    <label>Subject Code<input id="enroll-code" placeholder="Eg. CS101" required /></label>
+    <p class="form-error" id="enroll-error" hidden></p>
+    <p class="form-success" id="enroll-success" hidden></p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Enroll now</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Auto-enroll prompt (from ?join-code=) -->
+<dialog id="modal-auto-enroll" class="modal">
+  <h3>Quick Enrollment</h3>
+  <p id="auto-enroll-text"></p>
+  <p class="form-error" id="auto-enroll-error" hidden></p>
+  <div class="btn-row">
+    <button class="btn btn-ghost" id="auto-enroll-no">No thanks</button>
+    <button class="btn btn-primary" id="auto-enroll-yes">Yes enroll now!</button>
+  </div>
+</dialog>
+
+<div id="toast-wrap" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

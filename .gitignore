@@ -19,3 +19,5 @@ Thumbs.db
 
 # Streamlit secrets (never commit). config.toml IS committed — it carries the app theme.
 .streamlit/secrets.toml
+# Vercel
+.vercel/
