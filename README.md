@@ -35,3 +35,37 @@ SnapClass is a smart classroom attendance app that uses facial recognition and v
    ```
    streamlit run app.py
    ```
+
+## Deploy on Vercel (web edition)
+
+Vercel is serverless and cannot run Streamlit's long-lived Python server
+(plus heavy native deps like `dlib`/`librosa`), so the repo also contains
+`web/` — a Vercel-native edition of the same app:
+
+- Same Supabase tables (`teachers`, `students`, `subjects`,
+  `subject_students`, `attendance_logs`) — see `supabase/schema.sql`
+- Teacher register/login (bcrypt, compatible with the Streamlit hashes),
+  subjects, QR join codes (`?join-code=CS101`), attendance taking + records
+- Student face-ID login/enrollment using browser face-api.js models
+  (128-D embeddings, best-effort in-browser matching) with a profile-picker
+  fallback, enroll/unenroll, and attendance history
+- If Supabase is unreachable, the web app automatically falls back to a
+  local demo store in the browser so it always loads (demo teacher:
+  `demo` / `demo1234`)
+
+Deploy:
+
+1. Import this repo in Vercel with **Root Directory = `web`** (framework:
+   Other, no build command). A `vercel.json` at the repo root is included
+   as a fallback if you import with the default root.
+2. Make sure the Supabase tables exist (run `supabase/schema.sql` in the
+   Supabase SQL Editor) and that the project is not paused.
+3. The public Supabase URL + publishable (anon) key live in
+   `web/config.js` — that key is designed to be public and is protected by
+   Row Level Security. Never commit the secret/service-role key there.
+   The same values are also set as Vercel project environment variables
+   (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`) for reference.
+
+The original Streamlit app (`app.py` + `src/`) is unchanged and remains
+the way to run the full dlib/resemblyzer face + voice pipelines locally
+or on Streamlit Community Cloud.
