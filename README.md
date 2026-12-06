@@ -56,8 +56,9 @@ Vercel is serverless and cannot run Streamlit's long-lived Python server
 Deploy:
 
 1. Import this repo in Vercel with **Root Directory = `web`** (framework:
-   Other, no build command). A `vercel.json` at the repo root is included
-   as a fallback if you import with the default root.
+   Other, no build command, no output directory). If you import with the
+   default repo root instead, the root `vercel.json` publishes `web/` as
+   static output, so that works too.
 2. Make sure the Supabase tables exist (run `supabase/schema.sql` in the
    Supabase SQL Editor) and that the project is not paused.
 3. The public Supabase URL + publishable (anon) key live in
