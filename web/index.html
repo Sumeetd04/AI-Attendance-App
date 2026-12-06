@@ -3,11 +3,29 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SnapClass - Making Attendance faster using AI</title>
-<meta name="description" content="SnapClass is a smart classroom attendance app that uses facial recognition and voice recognition to automatically mark student attendance." />
-<link rel="icon" href="https://i.ibb.co/YTYGn5qV/logo.png" />
+<title>SnapClass — AI attendance for real classrooms</title>
+<meta name="description" content="SnapClass recognises every student from one classroom photo and writes the register for you. It runs in the browser, needs no special hardware, and never stores a photo." />
+<meta name="theme-color" content="#08090d" />
+<meta property="og:title" content="SnapClass — AI attendance for real classrooms" />
+<meta property="og:description" content="One classroom photo. One register. Face recognition that runs in the browser." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235865F2'/%3E%3Cpath d='M9 12v-1.5A1.5 1.5 0 0 1 10.5 9H12M20 9h1.5A1.5 1.5 0 0 1 23 10.5V12M23 20v1.5a1.5 1.5 0 0 1-1.5 1.5H20M12 23h-1.5A1.5 1.5 0 0 1 9 21.5V20' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='m12.5 16.2 2.4 2.4 4.6-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="preload" href="fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="stylesheet" href="styles.css" />
 <script src="config.js"></script>
+<script>
+/* Set the saved theme before first paint and flag that JS is running
+   (reveal-on-scroll only hides content when JS can show it again). */
+(function () {
+  var root = document.documentElement;
+  root.classList.add("js");
+  var theme = "dark";
+  try {
+    if (localStorage.getItem("snapclass_theme") === "light") theme = "light";
+  } catch (e) { /* storage blocked — stay on the default theme */ }
+  root.dataset.theme = theme;
+})();
+</script>
 <script>
 /* Libraries are vendored under vendor/ so the app works without a CDN.
    If a vendored file is missing, the same library is pulled from jsDelivr.
@@ -16,7 +34,8 @@
   var fallbacks = {
     bcrypt: "https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js",
     supabase: "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
-    faceapi: "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
+    faceapi: "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js",
+    qr: "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"
   };
   window.__libsReady = new Promise(function (resolve) {
     function loadMissing() {
@@ -40,21 +59,109 @@
 <script defer src="vendor/bcrypt.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).bcrypt=true"></script>
 <script defer src="vendor/supabase.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).supabase=true"></script>
 <script defer src="vendor/face-api.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).faceapi=true"></script>
+<script defer src="vendor/qrcode.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).qr=true"></script>
 <script defer src="vendor-globals.js"></script>
 </head>
-<body>
-<div class="bg-orbs" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>
+<body data-view="home">
+
+<!-- Icon sprite: every <use href="#i-…"> in the app resolves to one of these. -->
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="sc-mark-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B95FF"/><stop offset="1" stop-color="#4A55D6"/>
+    </linearGradient>
+    <symbol id="sc-mark" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="9" fill="url(#sc-mark-grad)"/>
+      <path d="M9 12v-1.5A1.5 1.5 0 0 1 10.5 9H12M20 9h1.5A1.5 1.5 0 0 1 23 10.5V12M23 20v1.5a1.5 1.5 0 0 1-1.5 1.5H20M12 23h-1.5A1.5 1.5 0 0 1 9 21.5V20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="m12.5 16.2 2.4 2.4 4.6-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-scan-face" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5v.01"/><path d="M15 9.5v.01"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3"/><path d="M14 20h3"/><path d="M20 20h.01"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16v4"/><path d="M17 18h4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-log-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+    <symbol id="i-graduation" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V17c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a15.6 15.6 0 0 1-3 3.6"/><path d="M6.3 6.4A15.6 15.6 0 0 0 2 12s3.5 6 10 6a9.8 9.8 0 0 0 4.6-1.1"/><path d="m3 3 18 18"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></symbol>
+    <symbol id="i-smartphone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 18h.01"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l3.5-7z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
+    <symbol id="i-percent" viewBox="0 0 24 24"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip-link" href="#app">Skip to content</a>
+<div class="bg" aria-hidden="true"><span class="bg-glow"></span><span class="bg-grid"></span></div>
 <div id="scroll-progress" aria-hidden="true"></div>
 
 <header class="topbar">
-  <a class="brand" href="#" data-nav="home">
-    <img src="https://i.ibb.co/YTYGn5qV/logo.png" alt="SnapClass logo" onerror="this.style.display='none'" />
-    <span>Snap<b>Class</b></span>
-  </a>
-  <div class="topbar-right">
-    <span id="db-badge" class="db-badge" title="Database connection status">connecting…</span>
-    <span id="user-chip" class="user-chip" hidden></span>
-    <button id="logout-btn" class="btn btn-ghost btn-sm" hidden>Logout</button>
+  <div class="topbar-inner">
+    <a class="brand" href="#" data-nav="home" aria-label="SnapClass home">
+      <svg class="brand-mark" aria-hidden="true"><use href="#sc-mark"/></svg>
+      <span class="brand-name">SnapClass</span>
+    </a>
+
+    <nav class="nav" aria-label="Primary">
+      <a href="#features" data-scroll>Features</a>
+      <a href="#how-it-works" data-scroll>How it works</a>
+      <a href="#privacy" data-scroll>Privacy</a>
+    </nav>
+
+    <div class="topbar-right">
+      <span id="db-badge" class="db-badge" title="Database connection status">connecting…</span>
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch to light theme">
+        <svg class="icon i-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="icon i-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <span id="user-chip" class="user-chip" hidden></span>
+      <button type="button" id="logout-btn" class="btn btn-ghost btn-sm" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-log-out"/></svg><span class="logout-text">Log out</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm nav-cta" data-nav="student">Student login</button>
+      <button type="button" class="btn btn-primary btn-sm nav-cta" data-nav="teacher">Teacher sign in</button>
+      <button type="button" id="nav-toggle" class="icon-btn nav-toggle" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu">
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="mobile-nav" class="mobile-nav" hidden>
+    <a href="#features" data-scroll>Features</a>
+    <a href="#how-it-works" data-scroll>How it works</a>
+    <a href="#privacy" data-scroll>Privacy</a>
+    <div class="mobile-nav-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-nav="student">Student login</button>
+      <button type="button" class="btn btn-primary btn-sm" data-nav="teacher">Teacher sign in</button>
+    </div>
   </div>
 </header>
 
@@ -62,248 +169,733 @@
 
   <!-- ============ HOME ============ -->
   <section class="view" id="view-home">
-    <div class="portal-grid">
-      <article class="portal-card portal-cyan snap-reveal">
-        <img class="portal-mascot" src="https://i.ibb.co/844D9Lrt/mascot-student.png" alt="Student mascot" onerror="this.style.display='none'" />
-        <h3>I'm a Student</h3>
-        <p class="portal-desc">Get recognized — no roll calls, no waiting.</p>
-        <ul>
-          <li>Join any class with a simple code</li>
-          <li>One-time face &amp; voice enrollment</li>
-          <li>Track your attendance history</li>
+
+    <div class="hero container">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>AI attendance for real classrooms</p>
+        <h1>Roll call, replaced by a single <em>snapshot</em>.</h1>
+        <p class="lede">SnapClass recognises every student in one classroom photo and writes the register for you. It runs in the browser, needs no special hardware, and never stores a photo.</p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary btn-lg" data-nav="teacher">
+            I'm a teacher<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </button>
+          <button type="button" class="btn btn-secondary btn-lg" data-nav="student">I'm a student</button>
+        </div>
+        <ul class="hero-trust">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Runs in the browser</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Face vectors, never photos</li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Join by QR or code</li>
         </ul>
-        <button class="btn btn-primary btn-block" data-nav="student">Student Portal →</button>
-      </article>
-      <article class="portal-card portal-pink snap-reveal snap-reveal-1">
-        <img class="portal-mascot" src="https://i.ibb.co/CsmQQV6X/mascot-prof.png" alt="Teacher mascot" onerror="this.style.display='none'" />
-        <h3>I'm a Teacher</h3>
-        <p class="portal-desc">Run your classroom on autopilot.</p>
-        <ul>
-          <li>Create subjects &amp; share QR codes</li>
-          <li>Snap classroom photos — AI marks everyone</li>
-          <li>Instant records for every session</li>
-        </ul>
-        <button class="btn btn-primary btn-block" data-nav="teacher">Teacher Portal →</button>
-      </article>
+      </div>
+
+      <!-- Product preview: a classroom scan resolving into a register. Decorative. -->
+      <div class="hero-visual" aria-hidden="true">
+        <div class="mock">
+          <div class="mock-bar">
+            <span class="mock-dots"><i></i><i></i><i></i></span>
+            <span class="mock-title">CS101 · Intro to Computer Science</span>
+            <span class="mock-live"><i></i>Scanning</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-photo">
+              <span class="face" style="--h:222;--i:0"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:265;--i:1"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:190;--i:2"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:320;--i:3"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:28;--i:4"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:160;--i:5"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="face" style="--h:250;--i:6"><i class="face-bracket"></i><i class="face-lock warn"><b></b></i></span>
+              <span class="face" style="--h:205;--i:7"><i class="face-bracket"></i><i class="face-lock"><b></b></i></span>
+              <span class="mock-scanline"></span>
+            </div>
+            <ul class="mock-list">
+              <li style="--i:0"><span class="avatar" style="--h:222">AS</span><span class="mock-who"><span class="mock-name">Aarav Sharma</span><span class="mock-status"><span class="scanning">Scanning</span><span class="done">Present</span></span></span></li>
+              <li style="--i:1"><span class="avatar" style="--h:320">DP</span><span class="mock-who"><span class="mock-name">Diya Patel</span><span class="mock-status"><span class="scanning">Scanning</span><span class="done">Present</span></span></span></li>
+              <li style="--i:2"><span class="avatar" style="--h:160">KS</span><span class="mock-who"><span class="mock-name">Kabir Singh</span><span class="mock-status"><span class="scanning">Scanning</span><span class="done">Present</span></span></span></li>
+              <li style="--i:3"><span class="avatar" style="--h:250">MN</span><span class="mock-who"><span class="mock-name">Meera Nair</span><span class="mock-status"><span class="scanning">Scanning</span><span class="review">Review</span></span></span></li>
+            </ul>
+          </div>
+          <div class="mock-foot">
+            <div><b>8</b><span>faces</span></div>
+            <div><b>7</b><span>matched</span></div>
+            <div><b>1</b><span>to review</span></div>
+          </div>
+        </div>
+        <p class="mock-caption">Product preview</p>
+      </div>
     </div>
 
-    <div class="features-grid">
-      <div class="feature-card"><div class="feature-ico">🧠</div><div><b>Face Recognition</b><small>dlib-powered, 128-D embeddings</small></div></div>
-      <div class="feature-card"><div class="feature-ico">🎙️</div><div><b>Voice ID</b><small>Speaker verification per student</small></div></div>
-      <div class="feature-card"><div class="feature-ico">⚡</div><div><b>Seconds, not minutes</b><small>A whole class in one snapshot</small></div></div>
-      <div class="feature-card"><div class="feature-ico">🔐</div><div><b>Privacy-first</b><small>Embeddings only — no raw photos</small></div></div>
-    </div>
+    <!-- ============ PORTALS ============ -->
+    <section class="section container" id="portals">
+      <div class="section-head reveal">
+        <p class="kicker">Two portals, one register</p>
+        <h2>Pick your side of the classroom</h2>
+      </div>
+      <div class="portals">
+        <article class="portal reveal">
+          <div class="portal-art" aria-hidden="true">
+            <svg viewBox="0 0 96 96" fill="none">
+              <rect x="10" y="20" width="58" height="58" rx="14" stroke="currentColor" stroke-width="2" opacity=".3"/>
+              <circle cx="27" cy="41" r="6.5" stroke="currentColor" stroke-width="2"/>
+              <circle cx="49" cy="41" r="6.5" stroke="currentColor" stroke-width="2"/>
+              <circle cx="27" cy="61" r="6.5" stroke="currentColor" stroke-width="2"/>
+              <path d="M44 61h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="70" cy="26" r="14" fill="var(--brand-500)"/>
+              <path d="m63.5 26.5 4.5 4.5 8.5-9" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="portal-body">
+            <p class="portal-role">For teachers</p>
+            <h3>Your register, on autopilot</h3>
+            <p class="portal-desc">Create a subject, share the join code, then snap one photo of the room. Check the result and save.</p>
+            <ul class="checklist">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Subjects with shareable QR codes</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>One photo marks the whole class</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Records for every session</li>
+            </ul>
+            <button type="button" class="btn btn-primary" data-nav="teacher">
+              Open teacher portal<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </button>
+          </div>
+        </article>
 
-    <div class="steps-title">How it works</div>
-    <div class="steps-grid">
-      <div class="step-card"><div class="step-num">1</div><b>Enroll once</b><p>Students register their face or voice in seconds.</p></div>
-      <div class="step-card"><div class="step-num">2</div><b>Snap or record</b><p>Teachers capture one classroom photo or a short clip.</p></div>
-      <div class="step-card"><div class="step-num">3</div><b>Attendance done</b><p>SnapClass matches every student and logs it instantly.</p></div>
-    </div>
+        <article class="portal reveal" style="--d:90ms">
+          <div class="portal-art" aria-hidden="true">
+            <svg viewBox="0 0 96 96" fill="none">
+              <rect x="28" y="8" width="40" height="80" rx="11" stroke="currentColor" stroke-width="2" opacity=".3"/>
+              <ellipse cx="48" cy="45" rx="10.5" ry="13.5" stroke="currentColor" stroke-width="2"/>
+              <path d="M43.5 48c1.3 1.7 2.8 2.5 4.5 2.5s3.2-.8 4.5-2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M35 33v-5h5M56 28h5v5M61 57v5h-5M40 62h-5v-5" stroke="var(--brand-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="72" cy="74" r="12" fill="var(--brand-500)"/>
+              <path d="m66.5 74.5 3.8 3.8 7.2-7.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="portal-body">
+            <p class="portal-role">For students</p>
+            <h3>Join a class in seconds</h3>
+            <p class="portal-desc">Use the code or QR your teacher shares. Enrol your face once and you're recognised from then on.</p>
+            <ul class="checklist">
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Join any class with a code or QR</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>One-time face enrolment</li>
+              <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>See your attendance history</li>
+            </ul>
+            <button type="button" class="btn btn-secondary" data-nav="student">
+              Open student portal<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
 
-    <div class="note-card">
-      <b>☁️ Now running on Vercel + Supabase</b>
-      <p>This web edition keeps your original Streamlit app (<code>app.py</code>) untouched in the repo and
-      brings the same portals to the browser: teacher accounts, subjects, QR join codes, face-ID student
-      login and attendance records — all backed by the same Supabase tables.</p>
-    </div>
+    <!-- ============ FEATURES ============ -->
+    <section class="section container" id="features">
+      <div class="section-head reveal">
+        <p class="kicker">Features</p>
+        <h2>Built for the way classes actually run</h2>
+        <p>Everything a teacher needs to take attendance in under a minute, and nothing that needs a lab to set up.</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card wide reveal">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-scan-face"/></svg></span>
+            <h3>Face ID that just works</h3>
+            <p>Each student becomes a 128-number vector, compared right in the browser. No GPU, no cloud vision bill, no waiting on an API.</p>
+          </div>
+          <div class="viz viz-embed" aria-hidden="true">
+            <div class="embed-stage">
+              <span class="embed-face"><svg class="icon"><use href="#i-scan-face"/></svg></span>
+              <span class="embed-flow"><i></i><i></i><i></i></span>
+              <div class="embed-bars"><i style="--v:0.37;--i:0"></i><i style="--v:0.48;--i:1"></i><i style="--v:0.42;--i:2"></i><i style="--v:0.53;--i:3"></i><i style="--v:0.37;--i:4"></i><i style="--v:0.78;--i:5"></i><i style="--v:0.97;--i:6"></i><i style="--v:0.38;--i:7"></i><i style="--v:0.46;--i:8"></i><i style="--v:0.44;--i:9"></i><i style="--v:0.25;--i:10"></i><i style="--v:0.95;--i:11"></i><i style="--v:0.61;--i:12"></i><i style="--v:0.64;--i:13"></i><i style="--v:0.59;--i:14"></i><i style="--v:0.55;--i:15"></i><i style="--v:0.54;--i:16"></i><i style="--v:0.55;--i:17"></i><i style="--v:0.69;--i:18"></i><i style="--v:0.49;--i:19"></i><i style="--v:0.40;--i:20"></i><i style="--v:0.46;--i:21"></i><i style="--v:0.97;--i:22"></i><i style="--v:0.53;--i:23"></i><i style="--v:0.33;--i:24"></i><i style="--v:0.30;--i:25"></i><i style="--v:0.62;--i:26"></i><i style="--v:0.84;--i:27"></i><i style="--v:0.99;--i:28"></i><i style="--v:0.91;--i:29"></i><i style="--v:0.32;--i:30"></i><i style="--v:0.56;--i:31"></i></div>
+            </div>
+            <div class="embed-meta">
+              <span class="tag">128-D embedding</span>
+              <span class="tag tag-ok"><svg class="icon"><use href="#i-check"/></svg>Match · distance 0.32</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card narrow reveal" style="--d:80ms">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg></span>
+            <h3>Join by QR or code</h3>
+            <p>Every subject gets a link and a QR. Students land in the right class in one tap.</p>
+          </div>
+          <div class="viz viz-qr" aria-hidden="true">
+            <div class="qr-card">
+              <svg viewBox="0 0 15 15" shape-rendering="crispEdges"><path d="M0 0h5v1h-5zM8 0h1v1h-1zM10 0h5v1h-5zM0 1h1v1h-1zM4 1h1v1h-1zM6 1h1v1h-1zM10 1h2v1h-2zM13 1h2v1h-2zM0 2h3v1h-3zM4 2h1v1h-1zM10 2h1v1h-1zM12 2h1v1h-1zM14 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM10 3h1v1h-1zM14 3h1v1h-1zM0 4h5v1h-5zM8 4h1v1h-1zM10 4h5v1h-5zM6 5h1v1h-1zM0 6h2v1h-2zM3 6h1v1h-1zM5 6h1v1h-1zM8 6h1v1h-1zM11 6h1v1h-1zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h1v1h-1zM6 7h1v1h-1zM11 7h1v1h-1zM13 7h1v1h-1zM1 8h1v1h-1zM3 8h4v1h-4zM6 9h4v1h-4zM11 9h1v1h-1zM0 10h5v1h-5zM7 10h3v1h-3zM11 10h1v1h-1zM0 11h2v1h-2zM4 11h1v1h-1zM6 11h3v1h-3zM14 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM8 12h2v1h-2zM11 12h2v1h-2zM0 13h1v1h-1zM2 13h3v1h-3zM9 13h2v1h-2zM0 14h5v1h-5zM6 14h1v1h-1zM8 14h2v1h-2zM11 14h1v1h-1zM14 14h1v1h-1z"/></svg>
+            </div>
+            <div class="qr-side">
+              <span class="tag tag-mono">CS101</span>
+              <span class="qr-url">…/?join-code=CS101</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card narrow reveal">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span>
+            <h3>Records that write themselves</h3>
+            <p>Each session is saved with a timestamp and a present count, grouped per subject.</p>
+          </div>
+          <div class="viz viz-records" aria-hidden="true">
+            <div class="vr-row"><span class="vr-time">Mon · 09:00</span><span class="vr-code">CS101</span><span class="pct-bar"><i style="width:93%"></i></span><b class="num">28/30</b></div>
+            <div class="vr-row"><span class="vr-time">Tue · 09:00</span><span class="vr-code">CS101</span><span class="pct-bar"><i style="width:87%"></i></span><b class="num">26/30</b></div>
+            <div class="vr-row"><span class="vr-time">Wed · 11:00</span><span class="vr-code">EC204</span><span class="pct-bar"><i style="width:100%"></i></span><b class="num">22/22</b></div>
+          </div>
+        </article>
+
+        <article class="bento-card wide reveal" style="--d:80ms">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-laptop"/></svg></span>
+            <h3>Works on any device</h3>
+            <p>Laptop, tablet or phone. Nothing to install, no app store, and the same account everywhere.</p>
+          </div>
+          <div class="viz viz-devices" aria-hidden="true">
+            <div class="device device-laptop">
+              <div class="device-screen">
+                <span class="ds-row"></span><span class="ds-row"></span><span class="ds-row short"></span>
+                <div class="ds-grid"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              </div>
+              <span class="device-base"></span>
+            </div>
+            <div class="device device-phone">
+              <div class="device-screen">
+                <span class="ds-avatar"></span><span class="ds-row"></span><span class="ds-row short"></span><span class="ds-btn"></span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <h3>Photos never leave the device</h3>
+            <p>The camera frame is turned into a vector locally. Only that vector is stored, never the picture.</p>
+          </div>
+          <div class="viz viz-privacy" aria-hidden="true">
+            <div class="pv-row">
+              <div class="pv-photo"></div>
+              <svg class="icon"><use href="#i-arrow-right"/></svg>
+              <div class="pv-vector"><i style="--o:0.25"></i><i style="--o:0.67"></i><i style="--o:0.49"></i><i style="--o:0.31"></i><i style="--o:0.73"></i><i style="--o:0.55"></i><i style="--o:0.37"></i><i style="--o:0.79"></i><i style="--o:0.61"></i><i style="--o:0.43"></i><i style="--o:0.25"></i><i style="--o:0.67"></i><i style="--o:0.49"></i><i style="--o:0.31"></i><i style="--o:0.73"></i><i style="--o:0.55"></i><i style="--o:0.37"></i><i style="--o:0.79"></i><i style="--o:0.61"></i><i style="--o:0.43"></i><i style="--o:0.25"></i><i style="--o:0.67"></i><i style="--o:0.49"></i><i style="--o:0.31"></i></div>
+            </div>
+            <div class="viz-flow">
+              <span class="flow-chip">Photo</span>
+              <svg class="icon"><use href="#i-arrow-right"/></svg>
+              <span class="flow-chip">Vector</span>
+              <svg class="icon"><use href="#i-arrow-right"/></svg>
+              <span class="flow-chip ok"><svg class="icon"><use href="#i-lock"/></svg>Stored</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal" style="--d:80ms">
+          <div class="bento-copy">
+            <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></span>
+            <h3>Camera optional</h3>
+            <p>No camera, or the light is bad? Mark the roster by hand, or let students pick their profile.</p>
+          </div>
+          <div class="viz viz-manual" aria-hidden="true">
+            <div class="seg-demo"><span class="avatar" style="--h:222">AS</span><span class="seg-demo-ctl"><span class="on">Present</span><span>Absent</span></span></div>
+            <div class="seg-demo"><span class="avatar" style="--h:320">DP</span><span class="seg-demo-ctl"><span>Present</span><span class="on off">Absent</span></span></div>
+            <div class="seg-demo"><span class="avatar" style="--h:160">KS</span><span class="seg-demo-ctl"><span class="on">Present</span><span>Absent</span></span></div>
+            <div class="seg-demo"><span class="avatar" style="--h:250">MN</span><span class="seg-demo-ctl"><span>Present</span><span class="on off">Absent</span></span></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ HOW IT WORKS ============ -->
+    <section class="section container" id="how-it-works">
+      <div class="section-head reveal">
+        <p class="kicker">How it works</p>
+        <h2>From first class to first record in three steps</h2>
+      </div>
+      <div class="steps">
+        <div class="step reveal">
+          <span class="step-num">1</span>
+          <div><h3>Enrol once</h3><p>Students create a profile with a quick face scan, or you add them from the roster.</p></div>
+        </div>
+        <div class="step reveal" style="--d:90ms">
+          <span class="step-num">2</span>
+          <div><h3>Share the code</h3><p>Create a subject and share its QR or code. Students join themselves.</p></div>
+        </div>
+        <div class="step reveal" style="--d:180ms">
+          <span class="step-num">3</span>
+          <div><h3>Snap the class</h3><p>Take one photo, check the result, save. The register is done.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PRIVACY ============ -->
+    <section class="section container" id="privacy">
+      <div class="section-head reveal">
+        <p class="kicker">Privacy</p>
+        <h2>Private by default, not by policy</h2>
+        <p>Attendance shouldn't mean a folder of student photos. SnapClass is designed so the picture stays where it was taken.</p>
+      </div>
+      <div class="privacy reveal">
+        <div class="privacy-item">
+          <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"/></svg></span>
+          <h3>Matching happens on-device</h3>
+          <p>Face detection and matching run in the browser. Photos are not uploaded to a vision service.</p>
+        </div>
+        <div class="privacy-item">
+          <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg></span>
+          <h3>Vectors, not photos</h3>
+          <p>The database stores a 128-number embedding per student, not a picture of their face.</p>
+        </div>
+        <div class="privacy-item">
+          <span class="bento-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span>
+          <h3>Hashed passwords</h3>
+          <p>Teacher passwords are bcrypt-hashed before they are stored. Students never need a password at all.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CTA ============ -->
+    <section class="section container">
+      <div class="cta reveal">
+        <h2>Ready to take roll call <em>off your plate</em>?</h2>
+        <p>Open a portal and run your first class in under a minute. No install, no setup call.</p>
+        <div class="cta-actions">
+          <button type="button" class="btn btn-primary btn-lg" data-nav="teacher">
+            Open teacher portal<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </button>
+          <button type="button" class="btn btn-secondary btn-lg" data-nav="student">Open student portal</button>
+        </div>
+      </div>
+    </section>
   </section>
 
   <!-- ============ TEACHER LOGIN ============ -->
   <section class="view" id="view-teacher-login" hidden>
-    <div class="auth-wrap">
-      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
+    <div class="auth container">
+      <button type="button" class="link-back" data-nav="home">
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back to home
+      </button>
       <div class="auth-card">
-        <h2>🔐 Teacher Sign In</h2>
-        <p class="muted">Log in with your password to open your dashboard.</p>
-        <form id="teacher-login-form">
-          <label>Username<input id="tl-username" placeholder="ananyaroy" required autocomplete="username" /></label>
-          <label>Password<input id="tl-password" type="password" placeholder="Enter password" required autocomplete="current-password" /></label>
-          <p class="form-error" id="tl-error" hidden></p>
-          <div class="btn-row">
-            <button type="submit" class="btn btn-primary" id="tl-submit">Login</button>
-            <button type="button" class="btn btn-outline" id="tl-to-register">Register Instead</button>
-          </div>
+        <div class="auth-head">
+          <span class="auth-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span>
+          <h1>Welcome back</h1>
+          <p class="muted">Sign in to open your teacher dashboard.</p>
+        </div>
+        <form id="teacher-login-form" class="form" novalidate>
+          <label class="field">
+            <span class="field-label">Username</span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
+              <input id="tl-username" placeholder="ananyaroy" required autocomplete="username" />
+            </span>
+          </label>
+          <label class="field">
+            <span class="field-label">Password</span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+              <input id="tl-password" class="pw" type="password" placeholder="Enter password" required autocomplete="current-password" />
+              <button type="button" class="pw-toggle" data-pw-toggle="tl-password" aria-label="Show password">
+                <svg class="icon i-eye" aria-hidden="true"><use href="#i-eye"/></svg>
+                <svg class="icon i-eye-off" aria-hidden="true"><use href="#i-eye-off"/></svg>
+              </button>
+            </span>
+          </label>
+          <p class="form-error" id="tl-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="tl-submit">Sign in</button>
         </form>
-        <p class="hint">Demo teacher (works in local demo mode too): <code>demo</code> / <code>demo1234</code></p>
+        <p class="auth-switch">New here? <button type="button" class="link" id="tl-to-register">Create a teacher account</button></p>
+        <p class="hint">Try the demo account <span class="nowrap"><code>demo</code> / <code>demo1234</code></span></p>
       </div>
     </div>
   </section>
 
   <!-- ============ TEACHER REGISTER ============ -->
   <section class="view" id="view-teacher-register" hidden>
-    <div class="auth-wrap">
-      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
+    <div class="auth container">
+      <button type="button" class="link-back" data-nav="home">
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back to home
+      </button>
       <div class="auth-card">
-        <h2>✨ Create Teacher Profile</h2>
-        <p class="muted">Register once — your subjects will live here.</p>
-        <form id="teacher-register-form">
-          <label>Username<input id="tr-username" placeholder="ananyaroy" required autocomplete="username" /></label>
-          <label>Name<input id="tr-name" placeholder="Ananya Roy" required autocomplete="name" /></label>
-          <label>Password<input id="tr-password" type="password" placeholder="Enter password" required autocomplete="new-password" /></label>
-          <label>Confirm your password<input id="tr-confirm" type="password" placeholder="Enter password" required autocomplete="new-password" /></label>
-          <p class="form-error" id="tr-error" hidden></p>
-          <p class="form-success" id="tr-success" hidden></p>
-          <div class="btn-row">
-            <button type="submit" class="btn btn-primary" id="tr-submit">Register now</button>
-            <button type="button" class="btn btn-outline" id="tr-to-login">Login Instead</button>
+        <div class="auth-head">
+          <span class="auth-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
+          <h1>Create your teacher profile</h1>
+          <p class="muted">Register once. Your subjects and records live here.</p>
+        </div>
+        <form id="teacher-register-form" class="form" novalidate>
+          <label class="field">
+            <span class="field-label">Username</span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
+              <input id="tr-username" placeholder="ananyaroy" required autocomplete="username" />
+            </span>
+          </label>
+          <label class="field">
+            <span class="field-label">Name</span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-graduation"/></svg>
+              <input id="tr-name" placeholder="Ananya Roy" required autocomplete="name" />
+            </span>
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">Password</span>
+              <span class="input-wrap">
+                <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+                <input id="tr-password" class="pw" type="password" placeholder="Password" required autocomplete="new-password" />
+                <button type="button" class="pw-toggle" data-pw-toggle="tr-password" aria-label="Show password">
+                  <svg class="icon i-eye" aria-hidden="true"><use href="#i-eye"/></svg>
+                  <svg class="icon i-eye-off" aria-hidden="true"><use href="#i-eye-off"/></svg>
+                </button>
+              </span>
+            </label>
+            <label class="field">
+              <span class="field-label">Confirm password</span>
+              <span class="input-wrap">
+                <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+                <input id="tr-confirm" type="password" placeholder="Repeat password" required autocomplete="new-password" />
+              </span>
+            </label>
           </div>
+          <p class="form-error" id="tr-error" role="alert" hidden></p>
+          <p class="form-success" id="tr-success" role="status" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="tr-submit">Create account</button>
         </form>
+        <p class="auth-switch">Already registered? <button type="button" class="link" id="tr-to-login">Sign in instead</button></p>
       </div>
     </div>
   </section>
 
   <!-- ============ TEACHER DASHBOARD ============ -->
   <section class="view" id="view-teacher-dashboard" hidden>
-    <div class="dash-head">
-      <div>
-        <h2 id="teacher-welcome">Welcome</h2>
-        <p class="muted">Teacher dashboard</p>
+    <div class="container">
+      <div class="dash-head">
+        <div>
+          <p class="dash-date" id="teacher-date"></p>
+          <h1 id="teacher-welcome">Welcome</h1>
+          <p class="muted">Here's what's happening across your classes.</p>
+        </div>
       </div>
-    </div>
-    <div class="tabs" role="tablist">
-      <button class="tab active" data-tab="take" role="tab">🎯 Take Attendance</button>
-      <button class="tab" data-tab="manage" role="tab">📚 Manage Subjects</button>
-      <button class="tab" data-tab="records" role="tab">🗂️ Attendance Records</button>
-    </div>
 
-    <div class="tab-panel" id="panel-take">
-      <div class="section-head"><h3>🎯 Take AI Attendance</h3><p>Pick a subject, mark who is present — face scan assists automatically when a camera photo is taken.</p></div>
-      <div class="row">
-        <label class="grow">Select Subject
-          <select id="att-subject-select"></select>
-        </label>
-        <button class="btn btn-outline" id="att-scan-btn">📸 Scan classroom photo</button>
-        <input type="file" id="att-photo-input" accept="image/*" capture="environment" hidden />
-      </div>
-      <p class="hint" id="att-scan-status"></p>
-      <div id="att-roster" class="roster"></div>
-      <div class="btn-row">
-        <button class="btn btn-primary" id="att-save-btn">Confirm &amp; Save Attendance</button>
-        <button class="btn btn-ghost" id="att-all-present">Mark all present</button>
-      </div>
-      <p class="form-success" id="att-success" hidden></p>
-      <p class="form-error" id="att-error" hidden></p>
-    </div>
+      <div class="stats" id="teacher-stats"></div>
 
-    <div class="tab-panel" id="panel-manage" hidden>
-      <div class="section-head row-between">
-        <div><h3>📚 Manage Subjects</h3><p>Create subjects and share join codes with your class.</p></div>
-        <button class="btn btn-primary" id="open-create-subject">Create New Subject</button>
+      <div class="tabs" role="tablist" aria-label="Teacher dashboard">
+        <span class="tab-indicator" id="tab-indicator" aria-hidden="true"></span>
+        <button type="button" class="tab active" data-tab="take" role="tab" aria-selected="true" aria-controls="panel-take">
+          <svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>Take attendance
+        </button>
+        <button type="button" class="tab" data-tab="manage" role="tab" aria-selected="false" aria-controls="panel-manage">
+          <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Subjects
+        </button>
+        <button type="button" class="tab" data-tab="records" role="tab" aria-selected="false" aria-controls="panel-records">
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Records
+        </button>
       </div>
-      <div id="subjects-grid" class="subjects-grid"></div>
-    </div>
 
-    <div class="tab-panel" id="panel-records" hidden>
-      <div class="section-head"><h3>🗂️ Attendance Records</h3><p>Every session you've run, grouped automatically.</p></div>
-      <div id="records-wrap"></div>
+      <div class="tab-panel" id="panel-take" role="tabpanel">
+        <div class="take-grid">
+          <aside class="card take-controls">
+            <div class="panel-head">
+              <h2>Take attendance</h2>
+              <p>Pick a subject, then snap the room or mark the roster by hand.</p>
+            </div>
+            <label class="field">
+              <span class="field-label">Subject</span>
+              <span class="input-wrap">
+                <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+                <select id="att-subject-select"></select>
+              </span>
+            </label>
+            <button type="button" class="dropzone" id="att-scan-btn">
+              <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+              <b>Scan a classroom photo</b>
+              <small>JPG or PNG · faces are matched on this device</small>
+            </button>
+            <input type="file" id="att-photo-input" accept="image/*" capture="environment" hidden />
+            <p class="hint" id="att-scan-status" role="status"></p>
+          </aside>
+
+          <div class="card roster-card">
+            <div class="roster-head">
+              <h3>Roster</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="att-all-present">
+                <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Mark all present
+              </button>
+            </div>
+            <div id="att-roster" class="roster"></div>
+            <div class="roster-foot">
+              <div class="roster-counts" id="att-counts" aria-live="polite"></div>
+              <button type="button" class="btn btn-primary" id="att-save-btn">
+                <svg class="icon" aria-hidden="true"><use href="#i-check-circle"/></svg>Confirm &amp; save
+              </button>
+            </div>
+            <p class="form-success" id="att-success" role="status" hidden></p>
+            <p class="form-error" id="att-error" role="alert" hidden></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-manage" role="tabpanel" hidden>
+        <div class="panel-head row-between">
+          <div>
+            <h2>Your subjects</h2>
+            <p>Create a subject and share its join code with your class.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="open-create-subject">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New subject
+          </button>
+        </div>
+        <div id="subjects-grid" class="subjects-grid"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-records" role="tabpanel" hidden>
+        <div class="panel-head">
+          <h2>Attendance records</h2>
+          <p>Every session you've run, grouped automatically.</p>
+        </div>
+        <div id="records-wrap"></div>
+      </div>
     </div>
   </section>
 
   <!-- ============ STUDENT LOGIN ============ -->
   <section class="view" id="view-student-login" hidden>
-    <div class="auth-wrap wide">
-      <button class="btn btn-ghost btn-sm" data-nav="home">← Go back to Home</button>
-      <div class="auth-card">
-        <h2>👤 Login with FaceID</h2>
-        <p class="muted">Position your face in the center of the frame — no password needed.</p>
-
-        <div class="camera-box">
-          <video id="student-video" autoplay playsinline muted hidden></video>
-          <canvas id="student-canvas" hidden></canvas>
-          <img id="student-photo-preview" alt="Captured face" hidden />
-          <div id="student-camera-placeholder" class="camera-placeholder">📷 Camera is off</div>
+    <div class="auth auth-wide container">
+      <button type="button" class="link-back" data-nav="home">
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>Back to home
+      </button>
+      <div class="faceid">
+        <div class="card faceid-stage">
+          <div class="panel-head">
+            <h1>Log in with Face ID</h1>
+            <p>Centre your face in the frame. No password to remember.</p>
+          </div>
+          <div class="viewfinder">
+            <video id="student-video" autoplay playsinline muted hidden></video>
+            <canvas id="student-canvas" hidden></canvas>
+            <img id="student-photo-preview" alt="Captured face" hidden />
+            <div id="student-camera-placeholder" class="viewfinder-empty">
+              <svg class="icon" aria-hidden="true"><use href="#i-scan-face"/></svg>
+              <span>Camera is off</span>
+              <small>Your face is matched on this device. The photo never leaves your browser.</small>
+            </div>
+            <span class="viewfinder-guide" aria-hidden="true"></span>
+          </div>
+          <div class="faceid-actions">
+            <button type="button" class="btn btn-secondary" id="student-cam-btn">
+              <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Start camera
+            </button>
+            <button type="button" class="btn btn-primary" id="student-snap-btn" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-scan-face"/></svg>Capture &amp; match
+            </button>
+          </div>
+          <button type="button" class="link link-sm" id="student-upload-btn">
+            <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>…or upload a photo instead
+          </button>
+          <input type="file" id="student-file-input" accept="image/*" capture="user" hidden />
+          <p class="hint" id="student-face-status" role="status"></p>
+          <p class="form-error" id="student-login-error" role="alert" hidden></p>
         </div>
-        <div class="btn-row">
-          <button type="button" class="btn btn-outline" id="student-cam-btn">Start camera</button>
-          <button type="button" class="btn btn-primary" id="student-snap-btn" disabled>Capture &amp; match my face</button>
+
+        <div class="faceid-side">
+          <div class="card">
+            <div class="panel-head">
+              <h2>New student?</h2>
+              <p>Capture a face photo first, then create your profile.</p>
+            </div>
+            <form id="student-register-form" class="form" novalidate>
+              <label class="field">
+                <span class="field-label">Your name</span>
+                <span class="input-wrap">
+                  <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
+                  <input id="sr-name" placeholder="E.g. Hamza Rizvi" required />
+                </span>
+              </label>
+              <p class="hint">SnapClass stores a 128-number embedding, never the raw photo.</p>
+              <button type="submit" class="btn btn-primary btn-block" id="sr-submit">Create account</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="panel-head">
+              <h2>Already registered?</h2>
+              <p>No camera? Pick your profile to continue.</p>
+            </div>
+            <div id="student-picker" class="picker"></div>
+          </div>
         </div>
-        <input type="file" id="student-file-input" accept="image/*" capture="user" hidden />
-        <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" id="student-upload-btn">…or upload a photo instead</button></div>
-        <p class="hint" id="student-face-status"></p>
-        <p class="form-error" id="student-login-error" hidden></p>
-
-        <hr class="divider" />
-        <h3>🪪 New student? Create your profile</h3>
-        <form id="student-register-form">
-          <label>Enter your name<input id="sr-name" placeholder="E.g. Hamza Rizvi" required /></label>
-          <p class="hint">Capture a face photo above first (or upload one) — SnapClass stores a 128-D embedding, never the raw photo on the server.</p>
-          <button type="submit" class="btn btn-primary btn-block" id="sr-submit">Create Account</button>
-        </form>
-
-        <hr class="divider" />
-        <h3>Already registered? Pick your profile</h3>
-        <p class="hint">Fallback for devices without a camera — same account, no password in the original app either.</p>
-        <div id="student-picker" class="picker"></div>
       </div>
     </div>
   </section>
 
   <!-- ============ STUDENT DASHBOARD ============ -->
   <section class="view" id="view-student-dashboard" hidden>
-    <div class="dash-head">
-      <div><h2 id="student-welcome">Welcome</h2><p class="muted">Student dashboard</p></div>
+    <div class="container">
+      <div class="dash-head">
+        <div>
+          <p class="dash-date" id="student-date"></p>
+          <h1 id="student-welcome">Welcome</h1>
+          <p class="muted">Your classes and attendance at a glance.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="open-enroll">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Enroll in subject
+        </button>
+      </div>
+
+      <div class="stats" id="student-stats"></div>
+
+      <div class="panel-head">
+        <h2>Your subjects</h2>
+        <p>Live attendance across all your classes.</p>
+      </div>
+      <div id="student-subjects-grid" class="subjects-grid"></div>
+
+      <div class="panel-head" style="margin-top:34px">
+        <h2>Attendance history</h2>
+        <p>Your most recent marks.</p>
+      </div>
+      <div id="student-history"></div>
     </div>
-    <div class="section-head row-between">
-      <div><h3>🎒 Your Enrolled Subjects</h3><p>Live attendance across all your classes.</p></div>
-      <button class="btn btn-primary" id="open-enroll">Enroll in Subject</button>
-    </div>
-    <div id="student-subjects-grid" class="subjects-grid"></div>
-    <div class="section-head" style="margin-top:28px"><h3>🧾 Attendance History</h3></div>
-    <div id="student-history"></div>
   </section>
 </main>
 
 <footer class="footer">
-  <p>Snap<b>Class</b> — Making Attendance faster using AI · Face + Voice recognition attendance · Web edition on Vercel</p>
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#" data-nav="home" aria-label="SnapClass home">
+          <svg class="brand-mark" aria-hidden="true"><use href="#sc-mark"/></svg>
+          <span class="brand-name">SnapClass</span>
+        </a>
+        <p>Making attendance faster using AI. One photo, one register, and the picture stays on your device.</p>
+      </div>
+      <div>
+        <h3>Product</h3>
+        <ul>
+          <li><a href="#features" data-scroll>Features</a></li>
+          <li><a href="#how-it-works" data-scroll>How it works</a></li>
+          <li><a href="#privacy" data-scroll>Privacy</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Portals</h3>
+        <ul>
+          <li><a href="#" data-nav="teacher">Teacher sign in</a></li>
+          <li><a href="#" data-nav="student">Student Face ID</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Built with</h3>
+        <ul>
+          <li><a href="https://github.com/Sumeetd04/AI-Attendance-App" target="_blank" rel="noopener">GitHub repository<svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></li>
+          <li><a href="https://supabase.com" target="_blank" rel="noopener">Supabase<svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></li>
+          <li><a href="https://vercel.com" target="_blank" rel="noopener">Vercel<svg class="icon icon-xs" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2026 SnapClass. Web edition.</span>
+      <span>Face recognition runs in your browser.</span>
+    </div>
+  </div>
 </footer>
 
 <!-- Create subject modal -->
-<dialog id="modal-create-subject" class="modal">
-  <form method="dialog" id="create-subject-form">
-    <h3>Create New Subject</h3>
-    <p class="muted">Enter the details of new subject</p>
-    <label>Subject Code<input id="cs-code" placeholder="CS101" required /></label>
-    <label>Subject Name<input id="cs-name" placeholder="Introduction to Computer Science" required /></label>
-    <label>Section<input id="cs-section" placeholder="A" required /></label>
-    <p class="form-error" id="cs-error" hidden></p>
-    <div class="btn-row">
+<dialog id="modal-create-subject" class="modal" aria-labelledby="cs-title">
+  <form method="dialog" id="create-subject-form" novalidate>
+    <div class="modal-head">
+      <div>
+        <h3 id="cs-title">New subject</h3>
+        <p class="muted">Students join with the code you create here.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span class="field-label">Subject code</span>
+        <span class="input-wrap">
+          <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg>
+          <input id="cs-code" placeholder="CS101" required />
+        </span>
+      </label>
+      <label class="field">
+        <span class="field-label">Subject name</span>
+        <span class="input-wrap">
+          <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+          <input id="cs-name" placeholder="Introduction to Computer Science" required />
+        </span>
+      </label>
+      <label class="field">
+        <span class="field-label">Section</span>
+        <span class="input-wrap">
+          <svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>
+          <input id="cs-section" placeholder="A" required />
+        </span>
+      </label>
+      <p class="form-error" id="cs-error" role="alert" hidden></p>
+    </div>
+    <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Cancel</button>
-      <button type="submit" class="btn btn-primary">Create Subject Now</button>
+      <button type="submit" class="btn btn-primary">Create subject</button>
     </div>
   </form>
 </dialog>
 
 <!-- Share subject modal -->
-<dialog id="modal-share" class="modal">
-  <h3>Share Class Link</h3>
-  <p class="muted">Scan to Join</p>
-  <div class="share-grid">
+<dialog id="modal-share" class="modal" aria-labelledby="share-title">
+  <div class="modal-head">
     <div>
-      <h4>Copy Link</h4>
-      <code id="share-link" class="copy-box"></code>
-      <h4>Subject Code</h4>
-      <code id="share-code" class="copy-box"></code>
-      <p class="hint">Copy this link to share on Whatsapp or Email</p>
-      <button class="btn btn-outline btn-sm" id="share-copy-btn">Copy join link</button>
+      <h3 id="share-title">Share class link</h3>
+      <p class="muted">Students scan the QR or enter the code to join.</p>
     </div>
-    <div class="qr-box">
-      <img id="share-qr" alt="QR code for class joining" />
-      <p class="hint">QRCODE for class joining</p>
+    <button type="button" class="icon-btn" data-close aria-label="Close">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="share-grid">
+      <div class="share-fields">
+        <span class="field-label">Join link</span>
+        <code id="share-link" class="copy-box"></code>
+        <span class="field-label">Subject code</span>
+        <code id="share-code" class="copy-box copy-code"></code>
+        <button type="button" class="btn btn-secondary btn-sm" id="share-copy-btn">
+          <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy join link
+        </button>
+        <p class="hint">Share it on WhatsApp, email or the class group.</p>
+      </div>
+      <div class="qr-box" id="share-qr" role="img" aria-label="QR code for joining this class"></div>
     </div>
   </div>
-  <div class="btn-row end"><button class="btn btn-primary" data-close>Done</button></div>
+  <div class="modal-foot">
+    <button type="button" class="btn btn-primary" data-close>Done</button>
+  </div>
 </dialog>
 
 <!-- Enroll modal -->
-<dialog id="modal-enroll" class="modal">
-  <form method="dialog" id="enroll-form">
-    <h3>Enroll in Subject</h3>
-    <p class="muted">Enter the subject code provided by your teacher to enroll</p>
-    <label>Subject Code<input id="enroll-code" placeholder="Eg. CS101" required /></label>
-    <p class="form-error" id="enroll-error" hidden></p>
-    <p class="form-success" id="enroll-success" hidden></p>
-    <div class="btn-row">
+<dialog id="modal-enroll" class="modal" aria-labelledby="enroll-title">
+  <form method="dialog" id="enroll-form" novalidate>
+    <div class="modal-head">
+      <div>
+        <h3 id="enroll-title">Enroll in a subject</h3>
+        <p class="muted">Enter the code your teacher shared.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close aria-label="Close">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        <span class="field-label">Subject code</span>
+        <span class="input-wrap">
+          <svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg>
+          <input id="enroll-code" placeholder="CS101" required />
+        </span>
+      </label>
+      <p class="form-error" id="enroll-error" role="alert" hidden></p>
+      <p class="form-success" id="enroll-success" role="status" hidden></p>
+    </div>
+    <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Cancel</button>
       <button type="submit" class="btn btn-primary">Enroll now</button>
     </div>
@@ -311,13 +903,22 @@
 </dialog>
 
 <!-- Auto-enroll prompt (from ?join-code=) -->
-<dialog id="modal-auto-enroll" class="modal">
-  <h3>Quick Enrollment</h3>
-  <p id="auto-enroll-text"></p>
-  <p class="form-error" id="auto-enroll-error" hidden></p>
-  <div class="btn-row">
-    <button class="btn btn-ghost" id="auto-enroll-no">No thanks</button>
-    <button class="btn btn-primary" id="auto-enroll-yes">Yes enroll now!</button>
+<dialog id="modal-auto-enroll" class="modal" aria-labelledby="auto-enroll-title">
+  <div class="modal-head">
+    <div>
+      <h3 id="auto-enroll-title">Quick enrollment</h3>
+    </div>
+    <button type="button" class="icon-btn" id="auto-enroll-x" data-close aria-label="Close">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+    </button>
+  </div>
+  <div class="modal-body">
+    <p id="auto-enroll-text" class="auto-enroll-text"></p>
+    <p class="form-error" id="auto-enroll-error" role="alert" hidden></p>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn btn-ghost" id="auto-enroll-no">No thanks</button>
+    <button type="button" class="btn btn-primary" id="auto-enroll-yes">Yes, enroll me</button>
   </div>
 </dialog>
 

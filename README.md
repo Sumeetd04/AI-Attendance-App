@@ -52,6 +52,11 @@ Vercel is serverless and cannot run Streamlit's long-lived Python server
 - If Supabase is unreachable, the web app automatically falls back to a
   local demo store in the browser so it always loads (demo teacher:
   `demo` / `demo1234`)
+- Everything the browser needs is vendored in `web/` (no CDN required):
+  `vendor/` holds bcryptjs, supabase-js, face-api.js and qrcode-generator
+  (QR codes are drawn locally, so join links are never sent to a third
+  party), `models/` holds the face-api weights, and `fonts/` holds Geist,
+  Geist Mono and Instrument Serif (all SIL OFL 1.1)
 
 Deploy:
 
