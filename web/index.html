@@ -8,8 +8,39 @@
 <link rel="icon" href="https://i.ibb.co/YTYGn5qV/logo.png" />
 <link rel="stylesheet" href="styles.css" />
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<script>
+/* Libraries are vendored under vendor/ so the app works without a CDN.
+   If a vendored file is missing, the same library is pulled from jsDelivr.
+   app.js awaits window.__libsReady before using any of them. */
+(function () {
+  var fallbacks = {
+    bcrypt: "https://cdn.jsdelivr.net/npm/bcryptjs@2.4.3/dist/bcrypt.min.js",
+    supabase: "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js",
+    faceapi: "https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"
+  };
+  window.__libsReady = new Promise(function (resolve) {
+    function loadMissing() {
+      var loaded = window.__libsLoaded || {};
+      var pending = Object.keys(fallbacks).filter(function (name) { return !loaded[name]; }).map(function (name) {
+        return new Promise(function (done) {
+          var s = document.createElement("script");
+          s.src = fallbacks[name];
+          s.onload = done;
+          s.onerror = done;
+          document.head.appendChild(s);
+        });
+      });
+      Promise.all(pending).then(resolve, resolve);
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadMissing);
+    else loadMissing();
+  });
+})();
+</script>
+<script defer src="vendor/bcrypt.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).bcrypt=true"></script>
+<script defer src="vendor/supabase.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).supabase=true"></script>
+<script defer src="vendor/face-api.min.js" onload="(window.__libsLoaded=window.__libsLoaded||{}).faceapi=true"></script>
+<script defer src="vendor-globals.js"></script>
 </head>
 <body>
 <div class="bg-orbs" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span></div>

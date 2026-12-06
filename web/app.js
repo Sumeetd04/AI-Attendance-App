@@ -47,18 +47,26 @@ function fmtTime(ts) {
     });
   } catch { return ts || "N/A"; }
 }
-function hasBcrypt() { return typeof window.bcrypt !== "undefined"; }
+// bcryptjs 2.4.3 exposes window.dcodeIO.bcrypt; vendor-globals.js aliases it
+// to window.bcrypt. Resolve both so a CDN-loaded copy works too.
+function getBcrypt() {
+  return window.bcrypt || (window.dcodeIO && window.dcodeIO.bcrypt) || null;
+}
+function hasBcrypt() { return !!getBcrypt(); }
 function hashPassword(pwd) {
-  return window.bcrypt.hashSync(pwd, window.bcrypt.genSaltSync(10));
+  const b = getBcrypt();
+  return b.hashSync(pwd, b.genSaltSync(10));
 }
 function verifyPassword(pwd, stored) {
   if (!stored) return false;
   if (stored.startsWith("$2")) {
-    if (!hasBcrypt()) return false;
-    try { return window.bcrypt.compareSync(pwd, stored); } catch { return false; }
+    const b = getBcrypt();
+    if (!b) return false;
+    try { return b.compareSync(pwd, stored); } catch { return false; }
   }
   return stored === pwd; // demo-mode seeded accounts only
 }
+const libsReady = window.__libsReady || Promise.resolve();
 
 /* ---------------- demo store (localStorage fallback) ---------------- */
 const DEMO_KEY = "snapclass_demo_v1";
@@ -288,9 +296,14 @@ async function dbTeacherAttendance(teacherId) {
 async function connect() {
   const badge = $("#db-badge");
   try {
+    await libsReady;
     if (!cfg.SUPABASE_URL || !cfg.SUPABASE_PUBLISHABLE_KEY) throw new Error("no config");
-    const mod = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-    const client = mod.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_PUBLISHABLE_KEY);
+    let createClient = window.supabase && window.supabase.createClient;
+    if (!createClient) {
+      const mod = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+      createClient = mod.createClient;
+    }
+    const client = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_PUBLISHABLE_KEY);
     const { error } = await client.from("teachers").select("teacher_id").limit(1);
     if (error) throw error;
     state.supabase = client;
@@ -385,19 +398,33 @@ function closeModal(sel) {
 $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog")?.close()));
 
 /* ---------------- face recognition (browser, best-effort) ---------------- */
-const FACE_MODEL_BASE = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
+// Weights are vendored under models/ (served by Vercel); jsDelivr is the fallback.
+const FACE_MODEL_BASES = [
+  new URL("models", document.baseURI).href.replace(/\/$/, ""),
+  "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights",
+];
 async function ensureFaceModels() {
   if (state.faceModelsReady) return true;
+  await libsReady;
   if (!window.faceapi) return false;
   if (!state.faceModelsLoading) {
     state.faceModelsLoading = (async () => {
       const fa = window.faceapi;
-      await Promise.all([
-        fa.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_BASE),
-        fa.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_BASE),
-        fa.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_BASE),
-      ]);
-      state.faceModelsReady = true;
+      let lastErr = null;
+      for (const base of FACE_MODEL_BASES) {
+        try {
+          await Promise.all([
+            fa.nets.tinyFaceDetector.loadFromUri(base),
+            fa.nets.faceLandmark68Net.loadFromUri(base),
+            fa.nets.faceRecognitionNet.loadFromUri(base),
+          ]);
+          state.faceModelsReady = true;
+          return true;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      throw lastErr || new Error("face models unavailable");
     })().catch((e) => {
       console.warn("Face models failed to load:", e);
       state.faceModelsLoading = null;
@@ -478,7 +505,9 @@ $("#teacher-login-form").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     const teacher = await dbTeacherByUsername(username);
-    if (teacher && verifyPassword(password, teacher.password)) {
+    if (teacher && String(teacher.password || "").startsWith("$2") && !hasBcrypt()) {
+      showError("#tl-error", "Security library failed to load — refresh the page and try again.");
+    } else if (teacher && verifyPassword(password, teacher.password)) {
       state.teacher = teacher;
       saveSession();
       toast(`Welcome back, ${teacher.name}!`);
